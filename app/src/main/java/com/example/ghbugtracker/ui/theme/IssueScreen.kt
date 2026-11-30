@@ -14,18 +14,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ghbugtracker.data.local.Issue
 import com.example.ghbugtracker.data.repository.IssueRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 private val DarkBlue = Color(0xFF132C4E)
+private val SuccessGreen = Color(0xFF27864B)
+private val PendingOrange = Color(0xFFB7791F)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun IssueScreen(repository: IssueRepository) {
+fun IssueScreen(
+    repository: IssueRepository,
+    formViewModel: IssueViewModel = viewModel()
+) {
 
     val issues by repository.allIssues.collectAsState(
         initial = emptyList()
@@ -33,29 +40,12 @@ fun IssueScreen(repository: IssueRepository) {
 
     val scope = rememberCoroutineScope()
 
-    var showForm by rememberSaveable {
-        mutableStateOf(false)
-    }
-
-    var editingId by rememberSaveable {
-        mutableStateOf<String?>(null)
-    }
-
-    var title by rememberSaveable {
-        mutableStateOf("")
-    }
-
-    var description by rememberSaveable {
-        mutableStateOf("")
-    }
-
-    var priority by rememberSaveable {
-        mutableStateOf("Medium")
-    }
-
-    var status by rememberSaveable {
-        mutableStateOf("Open")
-    }
+    var showForm by formViewModel.showForm
+    var editingId by formViewModel.editingId
+    var title by formViewModel.title
+    var description by formViewModel.description
+    var priority by formViewModel.priority
+    var status by formViewModel.status
 
     var errorMessage by rememberSaveable {
         mutableStateOf("")
@@ -65,59 +55,92 @@ fun IssueScreen(repository: IssueRepository) {
         mutableStateOf<String?>(null)
     }
 
+    var isSaving by remember {
+        mutableStateOf(false)
+    }
+
+    val snackbarHostState = remember {
+        SnackbarHostState()
+    }
+
     Scaffold(
+
+        snackbarHost = {
+            SnackbarHost(snackbarHostState)
+        },
+
         topBar = {
+
             TopAppBar(
+
                 title = {
+
                     Column {
+
                         Text(
-                            "GhBug Tracker",
+                            text = "GhBug Tracker",
                             fontWeight = FontWeight.Bold
                         )
 
                         Text(
-                            "Tamale Development Team",
+                            text = "Tamale Development Team",
                             fontSize = 12.sp
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = DarkBlue,
-                    titleContentColor = Color.White
-                )
+
+                colors = TopAppBarDefaults
+                    .topAppBarColors(
+                        containerColor = DarkBlue,
+                        titleContentColor = Color.White
+                    )
             )
         },
 
         floatingActionButton = {
+
             ExtendedFloatingActionButton(
+
                 onClick = {
+
+                    formViewModel.clearDraft()
+
+                    errorMessage = ""
                     editingId = null
                     title = ""
                     description = ""
                     priority = "Medium"
                     status = "Open"
-                    errorMessage = ""
                     showForm = true
+
+                    formViewModel.saveDraft()
                 },
+
                 containerColor = DarkBlue,
                 contentColor = Color.White
+
             ) {
+
                 Text("+ Create Issue")
             }
         }
+
     ) { padding ->
 
         Column(
+
             modifier = Modifier
+                .fillMaxSize()
                 .padding(padding)
                 .padding(16.dp)
-                .fillMaxSize()
+
         ) {
 
             Text(
                 text = "Issue Dashboard",
                 fontSize = 24.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = DarkBlue
             )
 
             Text(
@@ -126,55 +149,96 @@ fun IssueScreen(repository: IssueRepository) {
                 fontSize = 13.sp
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(
+                modifier = Modifier.height(8.dp)
+            )
 
             Row(
+
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+
+                verticalAlignment =
+                    Alignment.CenterVertically,
+
+                horizontalArrangement =
+                    Arrangement.SpaceBetween
+
             ) {
 
                 Text(
+
                     text = "Pending: ${
                         issues.count { it.pendingSync }
                     }",
+
                     fontSize = 13.sp,
-                    color = Color(0xFFB7791F)
+
+                    color = if (
+                        issues.any { it.pendingSync }
+                    )
+                        PendingOrange
+                    else
+                        SuccessGreen
                 )
 
                 OutlinedButton(
+
                     onClick = {
+
                         repository.requestSync()
+
+                        scope.launch {
+
+                            snackbarHostState
+                                .showSnackbar(
+                                    "Synchronization requested"
+                                )
+                        }
                     }
+
                 ) {
+
                     Text("Sync Now")
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(
+                modifier = Modifier.height(12.dp)
+            )
 
             Row(
+
                 modifier = Modifier.fillMaxWidth(),
+
                 horizontalArrangement =
                     Arrangement.spacedBy(12.dp)
+
             ) {
 
                 SummaryCard(
+
                     label = "Total Issues",
+
                     value = issues.size,
+
                     modifier = Modifier.weight(1f)
                 )
 
                 SummaryCard(
+
                     label = "Resolved",
+
                     value = issues.count {
                         it.status == "Resolved"
                     },
+
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(
+                modifier = Modifier.height(16.dp)
+            )
 
             Text(
                 text = "Reported Issues",
@@ -182,46 +246,59 @@ fun IssueScreen(repository: IssueRepository) {
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(
+                modifier = Modifier.height(8.dp)
+            )
 
             if (issues.isEmpty()) {
 
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("No issues reported yet.")
-                }
+                Text(
+                    text = "No issues reported yet.",
+                    color = Color.Gray
+                )
 
             } else {
 
                 LazyColumn(
+
+                    modifier = Modifier.weight(1f),
+
                     verticalArrangement =
                         Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(
-                        bottom = 90.dp
-                    )
+
+                    contentPadding =
+                        PaddingValues(bottom = 80.dp)
+
                 ) {
 
                     items(
                         items = issues,
                         key = { it.id }
+
                     ) { issue ->
 
                         IssueCard(
+
                             issue = issue,
 
                             onEdit = {
+
                                 editingId = issue.id
                                 title = issue.title
-                                description = issue.description
+                                description =
+                                    issue.description
+
                                 priority = issue.priority
                                 status = issue.status
+
                                 errorMessage = ""
                                 showForm = true
+
+                                formViewModel.saveDraft()
                             },
 
                             onDelete = {
+
                                 deleteId = issue.id
                             }
                         )
@@ -231,15 +308,22 @@ fun IssueScreen(repository: IssueRepository) {
         }
     }
 
+    // CREATE AND EDIT ISSUE DIALOG
+
     if (showForm) {
 
         AlertDialog(
+
             onDismissRequest = {
-                showForm = false
+
+                // Preserve unfinished drafts.
+                // The user must save or cancel explicitly.
             },
 
             title = {
+
                 Text(
+
                     if (editingId == null)
                         "Create Issue"
                     else
@@ -250,68 +334,128 @@ fun IssueScreen(repository: IssueRepository) {
             text = {
 
                 Column(
-                    modifier = Modifier.verticalScroll(
-                        rememberScrollState()
-                    ),
+
+                    modifier = Modifier
+                        .verticalScroll(
+                            rememberScrollState()
+                        ),
+
                     verticalArrangement =
-                        Arrangement.spacedBy(12.dp)
+                        Arrangement.spacedBy(10.dp)
+
                 ) {
 
+                    Text(
+
+                        text =
+                            "Your draft is saved automatically.",
+
+                        fontSize = 12.sp,
+
+                        color = SuccessGreen
+                    )
+
                     OutlinedTextField(
+
                         value = title,
+
                         onValueChange = {
+
                             title = it
-                            errorMessage = ""
+
+                            formViewModel.saveDraft()
                         },
+
                         label = {
                             Text("Issue Title")
                         },
-                        modifier = Modifier.fillMaxWidth()
+
+                        modifier =
+                            Modifier.fillMaxWidth(),
+
+                        singleLine = true,
+
+                        enabled = !isSaving
                     )
 
                     OutlinedTextField(
+
                         value = description,
+
                         onValueChange = {
+
                             description = it
+
+                            formViewModel.saveDraft()
                         },
+
                         label = {
                             Text("Description")
                         },
+
+                        modifier =
+                            Modifier.fillMaxWidth(),
+
                         minLines = 3,
-                        modifier = Modifier.fillMaxWidth()
+
+                        enabled = !isSaving
                     )
 
                     SelectionField(
+
                         label = "Priority",
+
                         selected = priority,
+
                         options = listOf(
                             "Low",
                             "Medium",
                             "High",
                             "Critical"
                         ),
+
+                        enabled = !isSaving,
+
                         onSelected = {
+
                             priority = it
+
+                            formViewModel.saveDraft()
                         }
                     )
 
                     SelectionField(
+
                         label = "Status",
+
                         selected = status,
+
                         options = listOf(
                             "Open",
                             "In Progress",
                             "Resolved"
                         ),
+
+                        enabled = !isSaving,
+
                         onSelected = {
+
                             status = it
+
+                            formViewModel.saveDraft()
                         }
                     )
 
-                    if (errorMessage.isNotEmpty()) {
+                    if (errorMessage.isNotBlank()) {
+
                         Text(
-                            errorMessage,
-                            color = Color.Red
+
+                            text = errorMessage,
+
+                            color = MaterialTheme
+                                .colorScheme.error,
+
+                            fontSize = 13.sp
                         )
                     }
                 }
@@ -319,15 +463,20 @@ fun IssueScreen(repository: IssueRepository) {
 
             confirmButton = {
 
-                Button(
+                TextButton(
+
+                    enabled = !isSaving,
+
                     onClick = {
 
                         if (title.isBlank()) {
 
                             errorMessage =
-                                "Please enter an issue title."
+                                "Issue title is required."
 
                         } else {
+
+                            isSaving = true
 
                             scope.launch {
 
@@ -338,70 +487,124 @@ fun IssueScreen(repository: IssueRepository) {
                                     if (id == null) {
 
                                         repository.createIssue(
+
                                             title,
+
                                             description,
+
                                             priority,
+
                                             status
                                         )
 
                                     } else {
 
-                                        val issue =
+                                        val existing =
                                             repository.getIssue(id)
 
-                                        if (issue != null) {
+                                        if (existing == null ||
+                                            existing.isDeleted
+                                        ) {
 
-                                            repository.updateIssue(
-                                                issue,
-                                                title,
-                                                description,
-                                                priority,
-                                                status
-                                            )
+                                            errorMessage =
+                                                "Issue no longer exists."
+
+                                            return@launch
                                         }
+
+                                        repository.updateIssue(
+
+                                            existing,
+
+                                            title,
+
+                                            description,
+
+                                            priority,
+
+                                            status
+                                        )
                                     }
 
-                                    showForm = false
+                                    formViewModel.clearDraft()
+
+                                    errorMessage = ""
+
+                                    snackbarHostState
+                                        .showSnackbar(
+                                            "Issue saved successfully"
+                                        )
+
+                                } catch (
+                                    e: CancellationException
+                                ) {
+
+                                    throw e
 
                                 } catch (e: Exception) {
 
                                     errorMessage =
                                         "Unable to save issue."
+
+                                } finally {
+
+                                    isSaving = false
                                 }
                             }
                         }
                     }
+
                 ) {
-                    Text("Save Issue")
+
+                    Text(
+
+                        if (isSaving)
+                            "Saving..."
+                        else
+                            "Save Issue"
+                    )
                 }
             },
 
             dismissButton = {
 
                 TextButton(
+
+                    enabled = !isSaving,
+
                     onClick = {
-                        showForm = false
+
+                        formViewModel.clearDraft()
+
+                        errorMessage = ""
                     }
+
                 ) {
+
                     Text("Cancel")
                 }
             }
         )
     }
 
+    // DELETE CONFIRMATION DIALOG
+
     if (deleteId != null) {
 
         AlertDialog(
 
             onDismissRequest = {
+
                 deleteId = null
             },
 
             title = {
+
                 Text("Delete Issue")
             },
 
             text = {
+
                 Text(
                     "Are you sure you want to delete this issue?"
                 )
@@ -410,25 +613,55 @@ fun IssueScreen(repository: IssueRepository) {
             confirmButton = {
 
                 TextButton(
+
                     onClick = {
 
                         val id = deleteId
 
+                        deleteId = null
+
                         scope.launch {
 
-                            if (id != null) {
+                            try {
 
-                                repository.getIssue(id)?.let {
-                                    repository.deleteIssue(it)
+                                if (id != null) {
+
+                                    repository.getIssue(id)
+                                        ?.let { issue ->
+
+                                            repository.deleteIssue(
+                                                issue
+                                            )
+
+                                            snackbarHostState
+                                                .showSnackbar(
+                                                    "Issue deleted successfully"
+                                                )
+                                        }
                                 }
-                            }
 
-                            deleteId = null
+                            } catch (
+                                e: CancellationException
+                            ) {
+
+                                throw e
+
+                            } catch (e: Exception) {
+
+                                snackbarHostState
+                                    .showSnackbar(
+                                        "Unable to delete issue"
+                                    )
+                            }
                         }
                     }
+
                 ) {
+
                     Text(
-                        "Delete",
+
+                        text = "Delete",
+
                         color = Color.Red
                     )
                 }
@@ -437,10 +670,14 @@ fun IssueScreen(repository: IssueRepository) {
             dismissButton = {
 
                 TextButton(
+
                     onClick = {
+
                         deleteId = null
                     }
+
                 ) {
+
                     Text("Cancel")
                 }
             }
@@ -448,112 +685,172 @@ fun IssueScreen(repository: IssueRepository) {
     }
 }
 
+
+// DASHBOARD SUMMARY CARD
+
 @Composable
-fun SummaryCard(
+private fun SummaryCard(
     label: String,
     value: Int,
     modifier: Modifier = Modifier
 ) {
 
     Card(
+
         modifier = modifier,
+
         colors = CardDefaults.cardColors(
             containerColor = Color(0xFFE4EDF8)
         )
+
     ) {
 
         Column(
+
             modifier = Modifier.padding(16.dp)
+
         ) {
 
             Text(
+
                 text = value.toString(),
-                fontSize = 28.sp,
+
+                fontSize = 26.sp,
+
                 fontWeight = FontWeight.Bold,
+
                 color = DarkBlue
             )
 
             Text(
+
                 text = label,
-                color = DarkBlue
+
+                color = DarkBlue,
+
+                fontSize = 13.sp
             )
         }
     }
 }
 
+
+// INDIVIDUAL ISSUE CARD
+
 @Composable
-fun IssueCard(
+private fun IssueCard(
     issue: Issue,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
 
     val date = SimpleDateFormat(
+
         "dd MMM yyyy",
+
         Locale.getDefault()
+
     ).format(Date(issue.createdAt))
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp
-        )
+    OutlinedCard(
+
+        modifier = Modifier.fillMaxWidth()
+
     ) {
 
         Column(
-            modifier = Modifier.padding(16.dp)
+
+            modifier = Modifier.padding(14.dp),
+
+            verticalArrangement =
+                Arrangement.spacedBy(5.dp)
+
         ) {
 
             Text(
+
                 text = issue.title,
-                fontSize = 18.sp,
+
+                fontSize = 17.sp,
+
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(issue.description)
-
-            Spacer(modifier = Modifier.height(8.dp))
-
             Text(
-                text = "Priority: ${issue.priority}"
+
+                text = issue.description,
+
+                fontSize = 14.sp
             )
 
             Text(
-                text = "Status: ${issue.status}"
+
+                text = "Priority: ${issue.priority}",
+
+                fontSize = 13.sp
             )
 
             Text(
-                text = "Created: $date",
+
+                text = "Status: ${issue.status}",
+
+                fontSize = 13.sp
+            )
+
+            Text(
+
+                text = "Reported: $date",
+
                 fontSize = 12.sp,
+
                 color = Color.Gray
             )
 
             Text(
+
                 text = if (issue.pendingSync)
                     "Pending synchronization"
                 else
                     "Synchronized",
+
                 color = if (issue.pendingSync)
-                    Color(0xFFB7791F)
+                    PendingOrange
                 else
-                    Color(0xFF27864B),
-                fontSize = 12.sp
+                    SuccessGreen,
+
+                fontSize = 12.sp,
+
+                fontWeight = FontWeight.Medium
             )
 
             Row(
+
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+
+                horizontalArrangement =
+                    Arrangement.End
+
             ) {
 
-                TextButton(onClick = onEdit) {
+                TextButton(
+
+                    onClick = onEdit
+
+                ) {
+
                     Text("Edit")
                 }
 
-                TextButton(onClick = onDelete) {
+                TextButton(
+
+                    onClick = onDelete
+
+                ) {
+
                     Text(
-                        "Delete",
+
+                        text = "Delete",
+
                         color = Color.Red
                     )
                 }
@@ -562,52 +859,74 @@ fun IssueCard(
     }
 }
 
+
+// PRIORITY AND STATUS DROPDOWN
+
 @Composable
-fun SelectionField(
+private fun SelectionField(
     label: String,
     selected: String,
     options: List<String>,
+    enabled: Boolean = true,
     onSelected: (String) -> Unit
 ) {
 
     var expanded by remember {
+
         mutableStateOf(false)
     }
 
     Column {
 
         Text(
+
             text = label,
-            fontWeight = FontWeight.Medium
+
+            fontSize = 13.sp
         )
 
         Box {
 
             OutlinedButton(
+
                 onClick = {
+
                     expanded = true
                 },
-                modifier = Modifier.fillMaxWidth()
+
+                modifier = Modifier.fillMaxWidth(),
+
+                enabled = enabled
+
             ) {
-                Text("$selected ▼")
+
+                Text(selected)
             }
 
             DropdownMenu(
+
                 expanded = expanded,
+
                 onDismissRequest = {
+
                     expanded = false
                 }
+
             ) {
 
                 options.forEach { option ->
 
                     DropdownMenuItem(
+
                         text = {
+
                             Text(option)
                         },
 
                         onClick = {
+
                             onSelected(option)
+
                             expanded = false
                         }
                     )
