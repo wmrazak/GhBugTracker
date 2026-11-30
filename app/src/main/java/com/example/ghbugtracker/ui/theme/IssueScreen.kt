@@ -474,6 +474,11 @@ fun IssueScreen(
                             errorMessage =
                                 "Issue title is required."
 
+                        } else if (description.isBlank()) {
+
+                            errorMessage =
+                                "Issue description is required."
+
                         } else {
 
                             isSaving = true
