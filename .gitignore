@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Python backend generated files
+/backend/remote_issues.db*
+/backend/__pycache__/
