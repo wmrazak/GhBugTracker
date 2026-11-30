@@ -11,6 +11,8 @@ import com.example.ghbugtracker.ui.IssueScreen
 
 class MainActivity : ComponentActivity() {
 
+    private lateinit var repository: IssueRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
 
         super.onCreate(savedInstanceState)
@@ -21,17 +23,29 @@ class MainActivity : ComponentActivity() {
             applicationContext
         )
 
-        val repository = IssueRepository(
-            database.issueDao()
+        repository = IssueRepository(
+            database,
+            applicationContext
         )
+
+        repository.startPeriodicSync()
 
         setContent {
 
             MaterialTheme {
 
                 IssueScreen(repository)
-
             }
+        }
+    }
+
+    override fun onResume() {
+
+        super.onResume()
+
+        if (::repository.isInitialized) {
+
+            repository.requestSync()
         }
     }
 }
