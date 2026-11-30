@@ -121,10 +121,35 @@ fun IssueScreen(repository: IssueRepository) {
             )
 
             Text(
-                text = "Local storage enabled",
+                text = "Offline-first storage enabled",
                 color = Color.Gray,
                 fontSize = 13.sp
             )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+
+                Text(
+                    text = "Pending: ${
+                        issues.count { it.pendingSync }
+                    }",
+                    fontSize = 13.sp,
+                    color = Color(0xFFB7791F)
+                )
+
+                OutlinedButton(
+                    onClick = {
+                        repository.requestSync()
+                    }
+                ) {
+                    Text("Sync Now")
+                }
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
